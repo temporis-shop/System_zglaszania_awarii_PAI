@@ -1,0 +1,23 @@
+## Visual Studio / .NET
+.vs/
+bin/
+obj/
+*.user
+*.suo
+*.userprefs
+*.rsuser
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Ll]og/
+*.log
+TestResults/
+*.nupkg
+packages/
+.idea/
+
+## Pliki przesłane przez użytkowników w trakcie działania aplikacji
+# (zdjęcia demonstracyjne są śledzone, nowe przesyłane pliki mają prefiks z datą)
+MaintenanceHub/wwwroot/img/20*_*.*
+MaintenanceHub/wwwroot/docs/DTR_*_20*.pdf
