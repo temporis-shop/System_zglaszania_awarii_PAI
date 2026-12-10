@@ -1,0 +1,30 @@
+@{
+    var type = TempData["ToastType"] as string;
+    var title = TempData["ToastTitle"] as string;
+    var message = TempData["ToastMessage"] as string;
+    var icon = type switch
+    {
+        "danger" => "bi-exclamation-octagon-fill",
+        "warning" => "bi-pause-fill",
+        "success" => "bi-check-lg",
+        _ => "bi-lightning-charge-fill"
+    };
+}
+<div class="toast-stack" aria-live="polite" aria-atomic="true">
+    @if (!string.IsNullOrEmpty(title))
+    {
+        <div class="toast-mh toast-@(type ?? "info")" role="status">
+            <span class="toast-icon"><i class="bi @icon"></i></span>
+            <div class="toast-body-mh">
+                <strong>@title</strong>
+                @if (!string.IsNullOrEmpty(message))
+                {
+                    <p>@message</p>
+                }
+            </div>
+            <button type="button" class="toast-close" data-toast-close aria-label="Zamknij powiadomienie">
+                <i class="bi bi-x"></i>
+            </button>
+        </div>
+    }
+</div>

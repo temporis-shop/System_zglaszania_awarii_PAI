@@ -1,0 +1,80 @@
+@page
+@model LoginModel
+@using Microsoft.Extensions.Hosting
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
+@{
+    ViewData["Title"] = "Logowanie";
+    Layout = "/Views/Shared/_AuthLayout.cshtml";
+    var demoAccounts = new (string Role, string Name, string Email, string Icon)[]
+    {
+        ("Administrator", "Adam Dąbrowski", "admin@mhub.pl", "bi-speedometer2"),
+        ("Serwisant UR", "Piotr Kowalski", "technik@mhub.pl", "bi-wrench-adjustable"),
+        ("Operator", "Marek Nowak", "operator@mhub.pl", "bi-person-workspace")
+    };
+}
+
+<div class="auth">
+    <section class="auth-brand">
+        <div class="brand brand--lg">
+            <span class="brand-mark">MH</span>
+            <span class="brand-text">
+                <strong>MAINTENANCE HUB</strong>
+                <small>System Zgłaszania i Obsługi Awarii Przemysłowych</small>
+            </span>
+        </div>
+        <h1>Awaria zgłoszona w kilkanaście sekund.<br />Naprawa pod pełną kontrolą.</h1>
+        <ul class="auth-features">
+            <li><i class="bi bi-lightning-charge-fill"></i> Zgłoszenia z hali produkcyjnej – także z tabletu i telefonu</li>
+            <li><i class="bi bi-stopwatch"></i> Czas reakcji SLA, MTTR i przestoje w czasie rzeczywistym</li>
+            <li><i class="bi bi-clipboard-check"></i> Protokół naprawy i niezmienna historia operacji</li>
+        </ul>
+    </section>
+
+    <section class="auth-panel">
+        <div class="auth-card">
+            <h2>Zaloguj się</h2>
+            <p class="text-muted-mh">Użyj służbowego adresu e-mail.</p>
+
+            <form id="account" method="post" data-loading>
+                <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+                <div class="mb-3">
+                    <label asp-for="Input.Email" class="form-label"></label>
+                    <input asp-for="Input.Email" class="form-control form-control-lg-mh" autocomplete="username" aria-required="true" placeholder="nazwa@firma.pl" />
+                    <span asp-validation-for="Input.Email" class="field-validation-error"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Password" class="form-label"></label>
+                    <input asp-for="Input.Password" class="form-control form-control-lg-mh" autocomplete="current-password" aria-required="true" placeholder="••••••••" />
+                    <span asp-validation-for="Input.Password" class="field-validation-error"></span>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" asp-for="Input.RememberMe" />
+                    <label class="form-check-label" asp-for="Input.RememberMe"></label>
+                </div>
+                <button id="login-submit" type="submit" class="btn btn-primary btn-submit-big" data-loading-text="Logowanie...">Zaloguj się</button>
+            </form>
+
+            <p class="auth-links">
+                Nie masz konta? <a asp-page="./Register" asp-route-returnUrl="@Model.ReturnUrl">Załóż konto operatora</a>
+            </p>
+
+            @if (Env.IsDevelopment())
+            {
+                <div class="demo-accounts">
+                    <span class="demo-title"><i class="bi bi-info-circle"></i> Konta demonstracyjne (hasło: <code>Haslo123!</code>)</span>
+                    @foreach (var account in demoAccounts)
+                    {
+                        <button type="button" class="demo-account" data-demo-email="@account.Email" data-demo-password="Haslo123!">
+                            <i class="bi @account.Icon"></i>
+                            <span><strong>@account.Role</strong><small>@account.Name • @account.Email</small></span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
