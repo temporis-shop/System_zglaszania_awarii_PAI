@@ -1,0 +1,45 @@
+@model Ticket
+@{
+    var sla = Model.Priority switch
+    {
+        TicketPriority.Critical => "< 15 minut",
+        TicketPriority.High => "< 30 minut",
+        TicketPriority.Normal => "< 2 godzin",
+        _ => "< 8 godzin"
+    };
+    var returnUrl = ViewData["ReturnUrl"] as string;
+}
+<div class="modal fade" id="acceptModal-@Model.TicketId" tabindex="-1" aria-labelledby="acceptTitle-@Model.TicketId" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content modal-content--soft" asp-controller="Tickets" asp-action="Accept" method="post" data-loading>
+            <input type="hidden" name="id" value="@Model.TicketId" />
+            @if (!string.IsNullOrEmpty(returnUrl))
+            {
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+            }
+            <div class="modal-header">
+                <h2 class="modal-title" id="acceptTitle-@Model.TicketId">
+                    <i class="bi bi-lightning-charge-fill text-warning-mh"></i> Przyjęcie zlecenia do realizacji
+                </h2>
+                <span class="badge-mh @Ui.PriorityClass(Model.Priority)">@Ui.PriorityCode(Model.Priority)</span>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zamknij"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted-mh">
+                    Czy na pewno chcesz przyjąć zgłoszenie #@Model.Number (@Model.Machine.Label) i wyruszyć na: @Model.Machine.Hall.Name?
+                </p>
+                <div class="summary-box summary-box--white">
+                    <strong>Zgłaszający: @(Model.Reporter?.FullName ?? "—")@(Model.Machine.Line != null ? $" (Linia {Model.Machine.Line})" : "")</strong>
+                    <span>Objawy: @Ui.Truncate(Model.Description, 120)</span>
+                    <span class="text-primary-mh fw-semibold">Szacowany czas reakcji SLA: @sla</span>
+                </div>
+                <label class="form-label mt-3" for="acceptNote-@Model.TicketId">Wstępna notatka / plan działania (opcjonalnie):</label>
+                <textarea class="form-control" id="acceptNote-@Model.TicketId" name="note" rows="2" maxlength="500" placeholder="np. Zabieram zestaw złączek pneumatycznych"></textarea>
+            </div>
+            <div class="modal-footer justify-content-start">
+                <button type="submit" class="btn btn-primary" data-loading-text="Przyjmowanie...">Potwierdzam i przyjmuję</button>
+                <button type="button" class="btn btn-outline-secondary-mh" data-bs-dismiss="modal">Anuluj</button>
+            </div>
+        </form>
+    </div>
+</div>

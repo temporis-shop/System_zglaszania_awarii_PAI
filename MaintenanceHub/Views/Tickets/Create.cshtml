@@ -1,0 +1,98 @@
+@model TicketCreateViewModel
+@{
+    ViewData["Title"] = "Nowe zgłoszenie awarii";
+    ViewData["Subtitle"] = "Zgłoszenie trafi natychmiast do panelu dyżurnych serwisantów utrzymania ruchu";
+    var machine = Model.SelectedMachine;
+    var priorities = new (TicketPriority Value, string Label)[]
+    {
+        (TicketPriority.Critical, "P1 Krytyczny"),
+        (TicketPriority.High, "P2 Wysoki"),
+        (TicketPriority.Normal, "P3 Normalny"),
+        (TicketPriority.Low, "P4 Niski")
+    };
+}
+
+@section HeaderLeading {
+    <a class="btn btn-secondary-mh btn-back" href="javascript:history.back()"><i class="bi bi-arrow-left"></i><span> Wróć</span></a>
+}
+
+<form class="report-form" asp-action="Create" method="post" enctype="multipart/form-data" data-loading>
+    <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+    @* Wybór maszyny *@
+    <div class="machine-picker @(machine == null ? "is-open" : "")" data-machine-picker>
+        <span class="machine-picker-icon"><i class="bi bi-gear-wide-connected"></i></span>
+        <div class="machine-picker-body">
+            <strong data-machine-name>@(machine?.Label ?? "Wybierz maszynę, której dotyczy awaria")</strong>
+            <button type="button" class="machine-picker-change" data-machine-toggle>
+                <span data-machine-place>@(machine != null ? $"{machine.Hall.Name}{(machine.Line != null ? $" • Linia {machine.Line}" : "")}" : "Lista maszyn według hal")</span>
+                (Zmień maszynę <i class="bi bi-caret-down-fill"></i>)
+            </button>
+            <select class="form-select mt-2" asp-for="MachineId" asp-items="Model.Machines" data-machine-select>
+                <option value="">— wybierz maszynę —</option>
+            </select>
+            <span class="field-validation-error" asp-validation-for="MachineId"></span>
+        </div>
+    </div>
+
+    @* Kategoria *@
+    <fieldset class="form-block">
+        <legend class="form-block-title">Kategoria usterki (dotknij odpowiednią):</legend>
+        <div class="choice-chips" role="radiogroup">
+            @foreach (var category in Model.Categories)
+            {
+                <label class="choice-chip">
+                    <input type="radio" name="CategoryId" value="@category.CategoryId" checked="@(Model.CategoryId == category.CategoryId)" />
+                    <span><i class="bi @category.Icon"></i> @category.Name</span>
+                </label>
+            }
+        </div>
+        <span class="field-validation-error" asp-validation-for="CategoryId"></span>
+    </fieldset>
+
+    @* Opis *@
+    <div class="form-block">
+        <label class="form-block-title" asp-for="Description">Opisz objawy awarii:</label>
+        <textarea class="form-control form-control-lg-mh" asp-for="Description" rows="4"
+                  placeholder="np. Spadek ciśnienia z 6.2 do 2.1 bar. Słychać świst powietrza przy ramieniu dociskowym. Błąd ALM-44."></textarea>
+        <span class="field-validation-error" asp-validation-for="Description"></span>
+    </div>
+
+    @* Zdjęcia *@
+    <div class="form-block">
+        <span class="form-block-title">Zdjęcia z miejsca zdarzenia (opcjonalnie):</span>
+        <div class="photo-picker" data-photo-previews>
+            <label class="photo-take">
+                <input type="file" name="Photos" accept="image/*" capture="environment" multiple data-photo-input />
+                <i class="bi bi-camera"></i>
+                <span>Zrób / dodaj zdjęcie</span>
+            </label>
+        </div>
+        <span class="form-hint">Maksymalnie 5 zdjęć JPG/PNG, do 10 MB każde.</span>
+        <span class="field-validation-error" asp-validation-for="Photos"></span>
+    </div>
+
+    @* Priorytet *@
+    <fieldset class="form-block">
+        <legend class="form-block-title">Priorytet zgłoszenia:</legend>
+        <div class="priority-picker" role="radiogroup">
+            @foreach (var p in priorities)
+            {
+                <label class="priority-option @Ui.PriorityClass(p.Value)">
+                    <input type="radio" name="Priority" value="@p.Value" checked="@(Model.Priority == p.Value)" />
+                    <span>@p.Label</span>
+                </label>
+            }
+        </div>
+        <span class="form-hint">P1 – maszyna stoi / zagrożenie bezpieczeństwa • P2 – praca ograniczona • P3 – usterka bez zatrzymania • P4 – drobna uwaga</span>
+        <span class="field-validation-error" asp-validation-for="Priority"></span>
+    </fieldset>
+
+    <button type="submit" class="btn btn-primary btn-submit-big" data-loading-text="Wysyłanie zgłoszenia...">
+        WYŚLIJ ZGŁOSZENIE DO SERWISU <i class="bi bi-send-fill"></i>
+    </button>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

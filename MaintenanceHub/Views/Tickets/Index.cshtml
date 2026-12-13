@@ -1,0 +1,143 @@
+@model TicketListViewModel
+@{
+    ViewData["Title"] = "Rejestr wszystkich zgłoszeń awarii";
+    ViewData["Subtitle"] = "Zarządzanie, filtrowanie, przypisywanie techników i nadzór nad realizacją zleceń CMMS";
+    var tabs = new (string Key, string Label)[]
+    {
+        ("all", "Wszystkie"),
+        ("new", "Nowe do weryfikacji"),
+        ("critical", "Awarie krytyczne (P1)"),
+        ("repair", "W trakcie naprawy"),
+        ("parts", "Oczekuje na części"),
+        ("repaired", "Naprawione"),
+        ("closed", "Zamknięte")
+    };
+    var from = Model.TotalCount == 0 ? 0 : (Model.Page - 1) * Model.PageSize + 1;
+    var to = Math.Min(Model.Page * Model.PageSize, Model.TotalCount);
+    var priorities = Enum.GetValues<TicketPriority>()
+        .Select(p => new SelectListItem(p.GetDisplayName(), p.ToString(), p == Model.Priority))
+        .ToList();
+}
+
+@section HeaderActions {
+    <a class="btn btn-secondary-mh" asp-action="Export" asp-all-route-data="@Model.RouteValues()">
+        <i class="bi bi-file-earmark-spreadsheet"></i> Eksportuj do Excela (CSV)
+    </a>
+    <a class="btn btn-primary" asp-action="Create"><i class="bi bi-plus-lg"></i> Nowe zgłoszenie</a>
+}
+
+<nav class="status-tabs" aria-label="Filtr statusu">
+    @foreach (var tab in tabs)
+    {
+        <a class="status-tab @(Model.Tab == tab.Key ? "active" : "")" asp-action="Index" asp-all-route-data="@Model.RouteValues(tab.Key, 1)">
+            @tab.Label <span class="count">@Model.TabCounts.GetValueOrDefault(tab.Key)</span>
+        </a>
+    }
+</nav>
+
+<form class="filter-bar" asp-action="Index" method="get" role="search">
+    <input type="hidden" name="tab" value="@Model.Tab" />
+    <label class="search-box search-box--wide">
+        <i class="bi bi-search"></i>
+        <input type="search" name="q" value="@Model.Q" placeholder="Filtruj wg maszyny, ID #ZG, zgłaszającego..." aria-label="Szukaj" />
+    </label>
+    <label class="select-pill">
+        <span>Zakład:</span>
+        <select name="plantId" data-autosubmit asp-items="Model.Plants"><option value="">Wszystkie</option></select>
+    </label>
+    <label class="select-pill">
+        <span>Hala:</span>
+        <select name="hallId" data-autosubmit asp-items="Model.Halls"><option value="">Wszystkie</option></select>
+    </label>
+    <label class="select-pill">
+        <span>Kategoria:</span>
+        <select name="categoryId" data-autosubmit asp-items="Model.Categories"><option value="">Wszystkie kategorie</option></select>
+    </label>
+    <label class="select-pill">
+        <span>Priorytet:</span>
+        <select name="priority" data-autosubmit asp-items="priorities"><option value="">Wszystkie</option></select>
+    </label>
+    <label class="select-pill">
+        <span>Serwisant:</span>
+        <select name="technicianId" data-autosubmit asp-items="Model.Technicians"><option value="">Wszyscy</option></select>
+    </label>
+    <button type="submit" class="btn btn-primary btn-filter"><i class="bi bi-funnel"></i> Filtruj</button>
+    @if (Model.HasFilters)
+    {
+        <a class="link-mh" asp-action="Index" asp-route-tab="@Model.Tab"><i class="bi bi-x-circle"></i> Wyczyść filtry</a>
+    }
+</form>
+
+<section class="table-wrap">
+    <table class="table-mh">
+        <thead>
+            <tr>
+                <th>Nr zgłoszenia</th>
+                <th>Data &amp; czas</th>
+                <th>Zakład &amp; lokalizacja</th>
+                <th>Urządzenie / maszyna</th>
+                <th>Kategoria</th>
+                <th>Zgłaszający</th>
+                <th>Serwisant</th>
+                <th>Priorytet</th>
+                <th>Status</th>
+                <th><span class="visually-hidden">Akcje</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (!Model.Tickets.Any())
+            {
+                <tr>
+                    <td colspan="10" class="empty-cell">
+                        <i class="bi bi-inbox"></i>
+                        Brak zgłoszeń spełniających wybrane kryteria.
+                    </td>
+                </tr>
+            }
+            @foreach (var t in Model.Tickets)
+            {
+                <tr data-href="@Url.Action("Details", new { id = t.TicketId })">
+                    <td><a class="ticket-id" asp-action="Details" asp-route-id="@t.TicketId">#@t.Number</a></td>
+                    <td class="nowrap">@t.ReportedAt.ToString("dd.MM, HH:mm")</td>
+                    <td>@t.Machine.Hall.Plant.Name.Replace("Zakład ", "") • @t.Machine.Hall.Name</td>
+                    <td class="cell-strong">@t.Machine.Label</td>
+                    <td class="cell-cat cell-cat--tight">@t.Category.Name</td>
+                    <td class="nowrap">@(t.Reporter?.FullName ?? "—")</td>
+                    <td class="nowrap">
+                        @if (t.Technician == null)
+                        {
+                            <span class="text-danger-mh">Nieprzypisany</span>
+                        }
+                        else
+                        {
+                            <span class="cell-muted">@t.Technician.ShortName</span>
+                        }
+                    </td>
+                    <td><span class="badge-mh @Ui.PriorityClass(t.Priority)">@t.Priority.GetShortName()</span></td>
+                    <td><span class="badge-mh @Ui.StatusClass(t.Status)">@t.Status.GetShortName()</span></td>
+                    <td><a class="link-mh nowrap" asp-action="Details" asp-route-id="@t.TicketId" title="Szczegóły zgłoszenia #@t.Number" aria-label="Szczegóły zgłoszenia #@t.Number"><i class="bi bi-arrow-right-circle fs-5"></i></a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <footer class="table-footer">
+        <span>Wyświetlono @from–@to ze @Model.TotalCount zgłoszeń</span>
+        @if (Model.TotalPages > 1)
+        {
+            <nav class="pager" aria-label="Strony">
+                <a class="pager-btn @(Model.Page == 1 ? "disabled" : "")" asp-action="Index" asp-all-route-data="@Model.RouteValues(null, Math.Max(1, Model.Page - 1))">Poprzednia</a>
+                @{
+                    var start = Math.Max(1, Model.Page - 2);
+                    var end = Math.Min(Model.TotalPages, start + 4);
+                    start = Math.Max(1, end - 4);
+                }
+                @for (var p = start; p <= end; p++)
+                {
+                    <a class="pager-btn @(p == Model.Page ? "active" : "")" asp-action="Index" asp-all-route-data="@Model.RouteValues(null, p)">@p</a>
+                }
+                <a class="pager-btn @(Model.Page == Model.TotalPages ? "disabled" : "")" asp-action="Index" asp-all-route-data="@Model.RouteValues(null, Math.Min(Model.TotalPages, Model.Page + 1))">Następna</a>
+            </nav>
+        }
+    </footer>
+</section>

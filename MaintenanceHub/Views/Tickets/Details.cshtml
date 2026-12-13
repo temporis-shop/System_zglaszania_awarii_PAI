@@ -1,0 +1,449 @@
+@model TicketDetailsViewModel
+@{
+    var t = Model.Ticket;
+    ViewData["Title"] = $"Zgłoszenie #{t.Number}";
+    var backUrl = User.IsInRole(Roles.Operator)
+        ? Url.Action("Index", "Operator")
+        : (User.IsInRole(Roles.Technician) ? Url.Action("MyTasks", "Technician") : Url.Action("Index", "Tickets"));
+    var events = t.Events.OrderBy(e => e.CreatedAt).ToList();
+    var lineStopped = t.Machine.State == MachineState.Breakdown;
+    var photoKinds = Enum.GetValues<PhotoKind>().Select(k => new SelectListItem(k.GetDisplayName(), k.ToString())).ToList();
+}
+
+@section HeaderLeading {
+    <a class="btn btn-secondary-mh btn-back" href="@backUrl"><i class="bi bi-arrow-left"></i><span> Wróć do listy</span></a>
+}
+
+@section TitleExtra {
+    <span class="badge-mh badge-upper @Ui.PriorityClass(t.Priority)">@t.Priority.GetDisplayName()</span>
+    <span class="badge-mh @Ui.StatusClass(t.Status)">@t.Status.GetDisplayName()</span>
+}
+
+@section HeaderActions {
+    @if (Model.CanAccept)
+    {
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#acceptModal-@t.TicketId">
+            <i class="bi bi-hand-thumbs-up"></i> Przyjmij zgłoszenie
+        </button>
+    }
+    @if (Model.CanWork)
+    {
+        if (t.Status == TicketStatus.Accepted)
+        {
+            <form asp-action="ChangeStatus" method="post">
+                <input type="hidden" name="id" value="@t.TicketId" />
+                <input type="hidden" name="step" value="diagnosis" />
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i> Rozpocznij diagnozę</button>
+            </form>
+        }
+        if (t.Status == TicketStatus.Accepted || t.Status == TicketStatus.Diagnosis)
+        {
+            <form asp-action="ChangeStatus" method="post">
+                <input type="hidden" name="id" value="@t.TicketId" />
+                <input type="hidden" name="step" value="repair" />
+                <button type="submit" class="btn btn-dark-mh"><i class="bi bi-wrench-adjustable"></i> Rozpocznij naprawę</button>
+            </form>
+        }
+        if (t.Status == TicketStatus.Diagnosis || t.Status == TicketStatus.InRepair)
+        {
+            <button type="button" class="btn btn-warning-outline" data-bs-toggle="modal" data-bs-target="#partsModal">
+                <i class="bi bi-pause-circle"></i> Oczekuje na części
+            </button>
+        }
+        if (t.Status == TicketStatus.AwaitingParts)
+        {
+            <form asp-action="ChangeStatus" method="post">
+                <input type="hidden" name="id" value="@t.TicketId" />
+                <input type="hidden" name="step" value="resume" />
+                <button type="submit" class="btn btn-dark-mh"><i class="bi bi-play-circle"></i> Wznów po dostawie</button>
+            </form>
+        }
+        <button type="submit" form="protocolForm" name="Protocol.SubmitAction" value="complete" class="btn btn-success">
+            <i class="bi bi-check-lg"></i> Oznacz jako naprawione
+        </button>
+    }
+    @if (Model.CanClose)
+    {
+        <a class="btn btn-success" href="#closeCard"><i class="bi bi-check2-circle"></i> Odbierz naprawę</a>
+    }
+}
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        @* Karta maszyny i opis awarii *@
+        <section class="card-mh">
+            <div class="card-head">
+                <h2 class="card-title-mh card-title-lg">@t.Machine.Label • @t.Machine.Hall.Name</h2>
+                @if (lineStopped)
+                {
+                    <span class="text-danger-mh fw-semibold"><i class="bi bi-sign-stop"></i> @(t.Machine.Line != null ? $"Linia {t.Machine.Line}" : "Maszyna") (zatrzymana)</span>
+                }
+                else
+                {
+                    <span class="badge-mh @Ui.MachineStateClass(t.Machine.State)">@t.Machine.State.GetDisplayName()</span>
+                }
+            </div>
+
+            <dl class="facts">
+                <div>
+                    <dt>Zakład &amp; lokalizacja</dt>
+                    <dd>@t.Machine.Hall.Plant.Name, @t.Machine.Hall.Name@(t.Machine.Line != null ? $" (linia {t.Machine.Line})" : "")</dd>
+                </div>
+                <div>
+                    <dt>Zgłaszający pracownik</dt>
+                    <dd>@(t.Reporter?.FullName ?? "—")@(t.Reporter?.JobTitle != null ? $" ({t.Reporter.JobTitle})" : "")</dd>
+                </div>
+                <div>
+                    <dt>Czas zgłoszenia</dt>
+                    <dd>@t.ReportedAt.ToString("dd.MM.yyyy, HH:mm") <span class="cell-sub">(@Ui.TimeAgo(t.ReportedAt))</span></dd>
+                </div>
+                <div>
+                    <dt>Kategoria awarii</dt>
+                    <dd><i class="bi @t.Category.Icon" style="color:@t.Category.Color"></i> @t.Category.Name.ToUpper()</dd>
+                </div>
+            </dl>
+
+            <div class="quote-box">
+                <span class="quote-label">Opis problemu od operatora maszyny:</span>
+                <p>„@t.Description”</p>
+            </div>
+
+            <div class="meta-row">
+                <span><i class="bi bi-person-gear"></i> Serwisant: <strong>@(t.Technician?.FullName ?? "nieprzypisany")</strong></span>
+                @if (t.ReactionTime.HasValue)
+                {
+                    <span><i class="bi bi-stopwatch"></i> Czas reakcji: <strong>@Ui.Duration(t.ReactionTime)</strong></span>
+                }
+                @if (t.Machine.Manufacturer != null)
+                {
+                    <span><i class="bi bi-cpu"></i> @t.Machine.Manufacturer @t.Machine.Model • S/N @t.Machine.SerialNumber</span>
+                }
+            </div>
+
+            @if (Model.CanAssign || Model.CanReject)
+            {
+                <div class="admin-tools">
+                    @if (Model.CanAssign)
+                    {
+                        <form class="admin-assign" asp-action="Assign" method="post">
+                            <input type="hidden" name="id" value="@t.TicketId" />
+                            <label class="form-label" for="technicianId">Przydziel serwisanta</label>
+                            <div class="input-row">
+                                <select class="form-select" id="technicianId" name="technicianId" asp-items="Model.Technicians">
+                                    <option value="">— wybierz serwisanta —</option>
+                                </select>
+                                <button type="submit" class="btn btn-primary">Przydziel</button>
+                            </div>
+                        </form>
+                    }
+                    @if (Model.CanReject)
+                    {
+                        <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#rejectModal">
+                            <i class="bi bi-x-octagon"></i> Odrzuć zgłoszenie
+                        </button>
+                    }
+                </div>
+            }
+        </section>
+
+        @* Protokół naprawy *@
+        <section class="card-mh mt-3" id="protocol">
+            <div class="card-head">
+                <h2 class="card-title-mh">Protokół naprawy i zamknięcia zgłoszenia</h2>
+                <span class="chip chip-blue">Wypełnia serwisant</span>
+            </div>
+
+            @if (Model.CanWork)
+            {
+                <form id="protocolForm" asp-action="SaveProtocol" method="post" data-loading novalidate>
+                    <input type="hidden" asp-for="Protocol.TicketId" />
+                    <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+
+                    <div class="mb-3">
+                        <label class="form-label" asp-for="Protocol.RootCause">Rozpoznana przyczyna awarii *</label>
+                        <input class="form-control" asp-for="Protocol.RootCause" placeholder="np. Pęknięcie przewodu zasilającego na zgięciu prowadnika" />
+                        <span class="field-validation-error" asp-validation-for="Protocol.RootCause"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" asp-for="Protocol.ActionsTaken">Wykonane czynności naprawcze *</label>
+                        <textarea class="form-control" asp-for="Protocol.ActionsTaken" rows="2" placeholder="Opisz kolejne czynności, wymiany i testy"></textarea>
+                        <span class="field-validation-error" asp-validation-for="Protocol.ActionsTaken"></span>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label" asp-for="Protocol.ReplacedParts"></label>
+                            <input class="form-control" asp-for="Protocol.ReplacedParts" placeholder="np. 1x Złączka QS-1/4-8" />
+                            <span class="field-validation-error" asp-validation-for="Protocol.ReplacedParts"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" asp-for="Protocol.PartsSource"></label>
+                            <input class="form-control" asp-for="Protocol.PartsSource" placeholder="np. Magazyn Techniczny M-1 (Regał R-04)" />
+                            <span class="field-validation-error" asp-validation-for="Protocol.PartsSource"></span>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3" data-duration-group>
+                        <div class="col-md-4">
+                            <label class="form-label" asp-for="Protocol.RepairStartedAt"></label>
+                            <input class="form-control" asp-for="Protocol.RepairStartedAt" asp-format="{0:yyyy-MM-ddTHH:mm}" data-duration-start />
+                            <span class="field-validation-error" asp-validation-for="Protocol.RepairStartedAt"></span>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" asp-for="Protocol.RepairEndedAt"></label>
+                            <input class="form-control" asp-for="Protocol.RepairEndedAt" asp-format="{0:yyyy-MM-ddTHH:mm}" data-duration-end />
+                            <span class="field-validation-error" asp-validation-for="Protocol.RepairEndedAt"></span>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="mttr">Łączny czas naprawy (MTTR)</label>
+                            <input class="form-control" id="mttr" readonly data-duration-output value="—" />
+                        </div>
+                    </div>
+
+                    <label class="ops-check">
+                        <span class="form-check form-switch m-0">
+                            <input class="form-check-input" type="checkbox" role="switch" asp-for="Protocol.OperationalAfterRepair" />
+                        </span>
+                        <span>
+                            <strong>Urządzenie wróciło do pełnej sprawności operacyjnej (TAK)</strong>
+                            <small>Po zaznaczeniu maszyna wróci do stanu „Praca normalna”, jeśli nie ma innych awarii krytycznych.</small>
+                        </span>
+                    </label>
+
+                    <div class="form-actions">
+                        <button type="submit" name="Protocol.SubmitAction" value="complete" class="btn btn-primary btn-lg-mh" data-loading-text="Zapisywanie...">
+                            ZAKOŃCZ NAPRAWĘ (oznacz jako naprawione)
+                        </button>
+                        <button type="submit" name="Protocol.SubmitAction" value="draft" class="btn btn-secondary-mh btn-lg-mh btn-lg-light">
+                            Zapisz wersję roboczą
+                        </button>
+                    </div>
+                </form>
+            }
+            else if (t.Status == TicketStatus.Repaired || t.Status == TicketStatus.Closed)
+            {
+                <dl class="protocol-view">
+                    <div><dt>Rozpoznana przyczyna awarii</dt><dd>@(t.RootCause ?? "—")</dd></div>
+                    <div><dt>Wykonane czynności naprawcze</dt><dd>@(t.ActionsTaken ?? "—")</dd></div>
+                    <div class="half"><dt>Wymienione części zamienne</dt><dd>@(t.ReplacedParts ?? "—")</dd></div>
+                    <div class="half"><dt>Pobrano z magazynu</dt><dd>@(t.PartsSource ?? "—")</dd></div>
+                    <div class="third"><dt>Czas rozpoczęcia naprawy</dt><dd>@(t.RepairStartedAt?.ToString("dd.MM.yyyy, HH:mm") ?? "—")</dd></div>
+                    <div class="third"><dt>Czas zakończenia naprawy</dt><dd>@(t.RepairEndedAt?.ToString("dd.MM.yyyy, HH:mm") ?? "—")</dd></div>
+                    <div class="third"><dt>Łączny czas naprawy (MTTR)</dt><dd><strong>@Ui.Duration(t.RepairTime)</strong></dd></div>
+                </dl>
+                <div class="ops-check @(t.OperationalAfterRepair ? "" : "ops-check--warn")">
+                    <i class="bi @(t.OperationalAfterRepair ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>
+                    <span>
+                        <strong>@(t.OperationalAfterRepair ? "Urządzenie wróciło do pełnej sprawności operacyjnej (TAK)" : "Urządzenie wymaga dalszej obserwacji")</strong>
+                        <small>Wykonawca: @(t.Technician?.FullName ?? "—")</small>
+                    </span>
+                </div>
+            }
+            else if (t.Status == TicketStatus.Rejected)
+            {
+                <p class="text-muted-mh mb-0"><i class="bi bi-x-octagon"></i> Zgłoszenie zostało odrzucone – protokół naprawy nie jest wymagany.</p>
+            }
+            else
+            {
+                <p class="text-muted-mh mb-0"><i class="bi bi-info-circle"></i> Protokół będzie dostępny po przyjęciu zgłoszenia przez serwisanta.</p>
+            }
+        </section>
+
+        @* Odbiór naprawy *@
+        @if (t.Status == TicketStatus.Repaired || t.Status == TicketStatus.Closed)
+        {
+            <section class="card-mh mt-3" id="closeCard">
+                <div class="card-head">
+                    <h2 class="card-title-mh"><i class="bi bi-check-lg"></i> Zamknięcie i odbiór naprawy</h2>
+                    <span class="badge-mh @Ui.StatusClass(t.Status)">@t.Status.GetShortName().ToUpper()</span>
+                </div>
+                <p class="card-sub">Potwierdzenie przez kierownika utrzymania ruchu lub operatora:</p>
+                <div class="summary-box">
+                    <strong>Wykonawca: @(t.Technician?.FullName ?? "—")@(t.Technician?.JobTitle != null ? $" ({t.Technician.JobTitle})" : "")</strong>
+                    <span class="text-primary-mh">Rzeczywisty czas naprawy: @Ui.Duration(t.RepairTime) (czas przestoju: @Ui.Duration((t.RepairEndedAt ?? DateTime.Now) - t.ReportedAt))</span>
+                    <span class="text-success-mh">Sprawność: @(t.OperationalAfterRepair ? "urządzenie sprawne, testy wykonane poprawnie" : "wymaga obserwacji")</span>
+                </div>
+
+                @if (Model.CanClose)
+                {
+                    <form asp-action="Close" method="post" class="mt-3" data-loading>
+                        <input type="hidden" name="id" value="@t.TicketId" />
+                        <span class="form-label d-block">Ocena jakości naprawy i powrotu do sprawności:</span>
+                        <div class="star-rating" role="radiogroup" aria-label="Ocena naprawy">
+                            @for (var i = 5; i >= 1; i--)
+                            {
+                                <input type="radio" id="rating@(i)" name="rating" value="@i" required="@(i == 5)" />
+                                <label for="rating@(i)" title="@(((Rating)i).GetDisplayName())"><i class="bi bi-star-fill"></i></label>
+                            }
+                        </div>
+                        <label class="form-label mt-3" for="comment">Komentarz (opcjonalnie)</label>
+                        <textarea class="form-control" id="comment" name="comment" rows="2" maxlength="500" placeholder="np. Brak zastrzeżeń, linia wznowiła pracę"></textarea>
+                        <button type="submit" class="btn btn-success mt-3">Ostatecznie zamknij zgłoszenie</button>
+                    </form>
+                }
+                else if (t.Status == TicketStatus.Closed)
+                {
+                    <div class="mt-3">
+                        <span class="stars">
+                            @for (var i = 1; i <= 5; i++)
+                            {
+                                <i class="bi @(t.ClosureRating.HasValue && i <= (int)t.ClosureRating.Value ? "bi-star-fill" : "bi-star")"></i>
+                            }
+                        </span>
+                        <span class="text-warning-mh fw-bold">(@((int?)t.ClosureRating ?? 0)/5)</span>
+                        <span class="cell-sub">• zamknięto @t.ClosedAt?.ToString("dd.MM.yyyy, HH:mm")</span>
+                        @if (!string.IsNullOrEmpty(t.ClosureComment))
+                        {
+                            <p class="mt-2 mb-0">„@t.ClosureComment”</p>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted-mh mt-3 mb-0"><i class="bi bi-hourglass-split"></i> Oczekuje na odbiór przez operatora lub kierownika UR.</p>
+                }
+            </section>
+        }
+    </div>
+
+    <div class="col-lg-4">
+        @* Dokumentacja fotograficzna *@
+        <section class="card-mh">
+            <h2 class="card-title-mh">Dokumentacja fotograficzna i załączniki</h2>
+            <p class="card-sub">Zdjęcia przed i po naprawie oraz schemat DTR:</p>
+
+            @if (t.Photos.Any())
+            {
+                <div class="photo-grid">
+                    @foreach (var photo in t.Photos.OrderBy(p => p.Kind).ThenBy(p => p.AddedAt))
+                    {
+                        <a class="photo-tile" href="@Ui.TicketPhotoUrl(photo.FileName)" target="_blank" rel="noopener">
+                            <img src="@Ui.TicketPhotoUrl(photo.FileName)" alt="@photo.Kind.GetDisplayName()" loading="lazy" onerror="this.src='/img/brak.jpg'" />
+                            <strong>@photo.Kind.GetDisplayName()</strong>
+                            <small>@(photo.Caption ?? photo.AddedBy)</small>
+                        </a>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="text-muted-mh">Brak zdjęć w zgłoszeniu.</p>
+            }
+
+            @if (!string.IsNullOrEmpty(t.Machine.DocumentationFile))
+            {
+                <a class="attachment" href="@Url.Content("~/docs/" + t.Machine.DocumentationFile)" target="_blank" rel="noopener">
+                    <i class="bi bi-file-earmark-pdf"></i>
+                    <span>
+                        <strong>@t.Machine.DocumentationFile</strong>
+                        <small>Instrukcja DTR • @t.Machine.Label</small>
+                    </span>
+                </a>
+            }
+
+            @if (Model.CanUpload)
+            {
+                <form class="upload-form" asp-action="UploadPhoto" method="post" enctype="multipart/form-data" data-loading>
+                    <input type="hidden" name="id" value="@t.TicketId" />
+                    <label class="form-label" for="photoFile">Dodaj zdjęcie</label>
+                    <input class="form-control" type="file" id="photoFile" name="file" accept="image/*" capture="environment" required />
+                    <div class="input-row mt-2">
+                        <select class="form-select" name="kind" asp-items="photoKinds" aria-label="Rodzaj zdjęcia"></select>
+                        <input class="form-control" name="caption" maxlength="100" placeholder="Podpis (opcjonalnie)" aria-label="Podpis zdjęcia" />
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary w-100 mt-2" data-loading-text="Wysyłanie..."><i class="bi bi-camera"></i> Prześlij zdjęcie</button>
+                </form>
+            }
+        </section>
+
+        @* Oś czasu *@
+        <section class="card-mh mt-3">
+            <h2 class="card-title-mh">Historia i oś czasu zgłoszenia (Audit Trail)</h2>
+            <p class="card-sub">Niezmienna historia operacji w systemie CMMS:</p>
+            <ol class="timeline">
+                @foreach (var e in events)
+                {
+                    var style = Ui.EventStyle(e.Type);
+                    <li class="tl-item @style.Css">
+                        <span class="tl-dot"></span>
+                        <div class="tl-head">
+                            <time datetime="@e.CreatedAt.ToString("s")">@(e.CreatedAt.Date == DateTime.Today ? e.CreatedAt.ToString("HH:mm:ss") : e.CreatedAt.ToString("dd.MM HH:mm"))</time>
+                            <span class="tl-label">@style.Label</span>
+                        </div>
+                        <strong class="tl-title">@e.Title</strong>
+                        <small class="tl-user">@(e.User != null ? e.User.FullName + (e.User.JobTitle != null ? $" ({e.User.JobTitle})" : "") : "System automatyczny")</small>
+                        @if (!string.IsNullOrEmpty(e.Note))
+                        {
+                            <p class="tl-note">@e.Note</p>
+                        }
+                    </li>
+                }
+                @if (t.Status != TicketStatus.Closed && t.Status != TicketStatus.Rejected)
+                {
+                    <li class="tl-item ev-closed tl-pending">
+                        <span class="tl-dot"></span>
+                        <div class="tl-head">
+                            <time>Oczekuje</time>
+                            <span class="tl-label">ZAMKNIĘCIE</span>
+                        </div>
+                        <strong class="tl-title">Weryfikacja i ostateczne zamknięcie</strong>
+                        <small class="tl-user">Kierownik UR / Operator</small>
+                    </li>
+                }
+            </ol>
+        </section>
+    </div>
+</div>
+
+@* Okno: przyjęcie zlecenia *@
+@if (Model.CanAccept)
+{
+    <partial name="_AcceptModal" model="t" />
+}
+
+@* Okno: oczekiwanie na części *@
+@if (Model.CanWork)
+{
+    <div class="modal fade" id="partsModal" tabindex="-1" aria-labelledby="partsModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" asp-action="ChangeStatus" method="post">
+                <input type="hidden" name="id" value="@t.TicketId" />
+                <input type="hidden" name="step" value="parts" />
+                <div class="modal-header">
+                    <h2 class="modal-title" id="partsModalTitle"><i class="bi bi-pause-circle text-warning-mh"></i> Wstrzymanie: oczekiwanie na części</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zamknij"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="partsNote">Jakich części brakuje? Czy złożono zamówienie?</label>
+                    <textarea class="form-control" id="partsNote" name="note" rows="3" maxlength="500" required placeholder="np. Brak grzałki w magazynie M-1. Złożono zamówienie ekspresowe."></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary-mh" data-bs-dismiss="modal">Anuluj</button>
+                    <button type="submit" class="btn btn-warning-solid">Wstrzymaj naprawę</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@* Okno: odrzucenie zgłoszenia *@
+@if (Model.CanReject)
+{
+    <div class="modal fade" id="rejectModal" tabindex="-1" aria-labelledby="rejectModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" asp-action="Reject" method="post">
+                <input type="hidden" name="id" value="@t.TicketId" />
+                <div class="modal-header">
+                    <h2 class="modal-title" id="rejectModalTitle"><i class="bi bi-x-octagon text-danger-mh"></i> Odrzucenie zgłoszenia</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zamknij"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="reason">Powód odrzucenia</label>
+                    <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="500" required placeholder="np. Duplikat zgłoszenia #ZG-2026-0841"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary-mh" data-bs-dismiss="modal">Anuluj</button>
+                    <button type="submit" class="btn btn-danger">Odrzuć zgłoszenie</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
