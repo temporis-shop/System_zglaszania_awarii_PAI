@@ -1,0 +1,46 @@
+@model List<Ticket>
+@{
+    ViewData["Title"] = "Moje zgłoszenia";
+    ViewData["Subtitle"] = "Zgłoszenia awarii utworzone przez Ciebie";
+    var filter = ViewBag.Filter as string ?? "open";
+    var filters = new (string Key, string Label)[] { ("open", "W toku"), ("closed", "Zamknięte"), ("all", "Wszystkie") };
+}
+
+@section HeaderActions {
+    <a class="btn btn-primary" asp-controller="Tickets" asp-action="Create"><i class="bi bi-lightning-charge"></i> Zgłoś awarię</a>
+}
+
+<nav class="status-tabs mb-3" aria-label="Filtr">
+    @foreach (var f in filters)
+    {
+        <a class="status-tab @(filter == f.Key ? "active" : "")" asp-action="MyTickets" asp-route-filter="@f.Key">@f.Label</a>
+    }
+</nav>
+
+@if (!Model.Any())
+{
+    <div class="card-mh empty-state">
+        <i class="bi bi-inbox"></i>
+        <h2>Brak zgłoszeń</h2>
+        <p class="text-muted-mh">W tym widoku nie ma żadnych zgłoszeń.</p>
+    </div>
+}
+
+<div class="ticket-cards">
+    @foreach (var t in Model)
+    {
+        <a class="ticket-card" asp-controller="Tickets" asp-action="Details" asp-route-id="@t.TicketId">
+            <span class="ticket-card-head">
+                <span class="ticket-id">#@t.Number</span>
+                <span class="badge-mh @Ui.StatusClass(t.Status)">@t.Status.GetShortName()</span>
+            </span>
+            <strong>@t.Machine.Label</strong>
+            <span class="cell-sub">@t.Machine.Hall.Name • @Ui.SmartDate(t.ReportedAt) • @t.Category.Name</span>
+            <span class="ticket-card-desc">@Ui.Truncate(t.Description, 110)</span>
+            <span class="ticket-card-foot">
+                <span class="badge-mh @Ui.PriorityClass(t.Priority)">@t.Priority.GetShortName()</span>
+                <span class="cell-sub"><i class="bi bi-person-gear"></i> @(t.Technician?.FullName ?? "nieprzypisany")</span>
+            </span>
+        </a>
+    }
+</div>
