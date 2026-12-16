@@ -1,0 +1,15 @@
+@model ErrorViewModel
+@{
+    ViewData["Title"] = "Błąd";
+}
+
+<div class="card-mh empty-state">
+    <i class="bi bi-exclamation-triangle text-danger"></i>
+    <h2>Wystąpił błąd podczas przetwarzania żądania</h2>
+    @if (Model.ShowRequestId)
+    {
+        <p class="text-muted-mh">Identyfikator żądania: <code>@Model.RequestId</code></p>
+    }
+    <p class="text-muted-mh">Spróbuj ponownie za chwilę. Jeśli problem się powtarza, skontaktuj się z administratorem systemu.</p>
+    <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Wróć do strony głównej</a>
+</div>

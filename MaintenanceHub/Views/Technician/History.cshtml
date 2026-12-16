@@ -1,0 +1,80 @@
+@model List<Ticket>
+@{
+    ViewData["Title"] = "Historia napraw";
+    ViewData["Subtitle"] = "Zakończone naprawy wykonane przez Ciebie";
+    var q = ViewBag.Q as string;
+    var currentPage = (int)ViewBag.Page;
+    var pages = (int)ViewBag.Pages;
+    var total = (int)ViewBag.Total;
+}
+
+@section HeaderActions {
+    <form class="search-box" asp-action="History" method="get" role="search">
+        <i class="bi bi-search"></i>
+        <input type="search" name="q" value="@q" placeholder="Szukaj: maszyna, #ZG, czynność..." aria-label="Szukaj w historii" />
+    </form>
+}
+
+<section class="table-wrap">
+    <table class="table-mh">
+        <thead>
+            <tr>
+                <th>Nr zgłoszenia</th>
+                <th>Zakończono</th>
+                <th>Maszyna</th>
+                <th>Kategoria</th>
+                <th>Wykonane czynności</th>
+                <th>Czas naprawy</th>
+                <th>Ocena</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (!Model.Any())
+            {
+                <tr><td colspan="8" class="empty-cell"><i class="bi bi-inbox"></i> Brak zakończonych napraw.</td></tr>
+            }
+            @foreach (var t in Model)
+            {
+                <tr data-href="@Url.Action("Details", "Tickets", new { id = t.TicketId })">
+                    <td><a class="ticket-id" asp-controller="Tickets" asp-action="Details" asp-route-id="@t.TicketId">#@t.Number</a></td>
+                    <td class="nowrap">@t.RepairEndedAt?.ToString("dd.MM.yyyy, HH:mm")</td>
+                    <td>
+                        <span class="cell-strong">@t.Machine.Label</span>
+                        <span class="cell-sub d-block">@t.Machine.Hall.Plant.Name • @t.Machine.Hall.Name</span>
+                    </td>
+                    <td class="cell-cat">@t.Category.Name</td>
+                    <td class="cell-muted">@Ui.Truncate(t.ActionsTaken, 70)</td>
+                    <td class="text-success-mh fw-semibold nowrap">@Ui.Duration(t.RepairTime)</td>
+                    <td class="nowrap">
+                        @if (t.ClosureRating.HasValue)
+                        {
+                            <span class="stars stars--sm">
+                                @for (var i = 1; i <= 5; i++)
+                                {
+                                    <i class="bi @(i <= (int)t.ClosureRating.Value ? "bi-star-fill" : "bi-star")"></i>
+                                }
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="cell-sub">oczekuje</span>
+                        }
+                    </td>
+                    <td><span class="badge-mh @Ui.StatusClass(t.Status)">@t.Status.GetShortName()</span></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <footer class="table-footer">
+        <span>Łącznie: @total @(total == 1 ? "naprawa" : "napraw")</span>
+        @if (pages > 1)
+        {
+            <nav class="pager" aria-label="Strony">
+                <a class="pager-btn @(currentPage == 1 ? "disabled" : "")" asp-action="History" asp-route-q="@q" asp-route-page="@(currentPage - 1)">Poprzednia</a>
+                <span class="pager-info">Strona @currentPage z @pages</span>
+                <a class="pager-btn @(currentPage == pages ? "disabled" : "")" asp-action="History" asp-route-q="@q" asp-route-page="@(currentPage + 1)">Następna</a>
+            </nav>
+        }
+    </footer>
+</section>

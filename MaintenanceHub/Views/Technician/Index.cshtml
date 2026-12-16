@@ -1,0 +1,67 @@
+@model TechnicianDashboardViewModel
+@{
+    ViewData["Title"] = "Stanowisko robocze serwisanta UR";
+    ViewData["Subtitle"] = $"{Model.Technician.Plant?.Name ?? "Wszystkie zakłady"} • {Model.Technician.JobTitle ?? "Technik utrzymania ruchu"}";
+    ViewData["ReturnUrl"] = Url.Action("Index");
+}
+
+@section HeaderActions {
+    <form asp-action="ToggleDuty" method="post">
+        <input type="hidden" name="returnUrl" value="@Url.Action("Index")" />
+        <button type="submit" class="duty-pill @(Model.Technician.IsOnDuty ? "on" : "off")" title="Kliknij, aby zmienić status dyżuru">
+            <span class="duty-dot"></span>
+            DYŻUR: @(Model.Technician.IsOnDuty ? "AKTYWNY (Dostępny)" : "NIEAKTYWNY")
+        </button>
+    </form>
+}
+
+<section class="kpi-grid kpi-grid--4" aria-label="Wskaźniki serwisanta">
+    <a class="kpi @(Model.NewCount > 0 ? "kpi--danger" : "")" asp-action="NewTickets">
+        <span class="kpi-label">Nowe zgłoszenia do przyjęcia</span>
+        <span class="kpi-value">@Model.NewCount</span>
+        <span class="kpi-sub">@(Model.CriticalNew > 0 ? $"{Model.CriticalNew} {(Model.CriticalNew == 1 ? "zgłoszenie krytyczne" : "zgłoszenia krytyczne")}!" : "brak awarii krytycznych")</span>
+    </a>
+    <a class="kpi kpi--info" asp-action="MyTasks">
+        <span class="kpi-label">Moje aktywne zadania</span>
+        <span class="kpi-value">@Model.MyActive</span>
+        <span class="kpi-sub">@Model.MyActiveHint</span>
+    </a>
+    <a class="kpi" asp-action="MyTasks">
+        <span class="kpi-label">Oczekujące na części</span>
+        <span class="kpi-value">@Model.WaitingParts</span>
+        <span class="kpi-sub">@Model.WaitingPartsHint</span>
+    </a>
+    <a class="kpi" asp-action="History">
+        <span class="kpi-label">Naprawione w tym miesiącu</span>
+        <span class="kpi-value">@Model.RepairedThisMonth</span>
+        <span class="kpi-sub">Średni MTTR: @Ui.Minutes(Model.AvgRepairMinutes)</span>
+    </a>
+</section>
+
+<section class="card-mh mt-3">
+    <div class="card-head">
+        <h2 class="card-title-mh"><i class="bi bi-lightning-charge-fill text-warning-mh"></i> Nowe zgłoszenia oczekujące na reakcję serwisu (SLA Alert)</h2>
+        <a class="chip chip-blue" asp-action="NewTickets">Wszystkie nowe (@Model.NewCount)</a>
+    </div>
+    @if (!Model.NewTickets.Any())
+    {
+        <p class="text-muted-mh mb-0"><i class="bi bi-check2-circle text-success-mh"></i> Brak nowych zgłoszeń w Twoim zakładzie. Dobra robota!</p>
+    }
+    else
+    {
+        <div class="sla-grid">
+            @foreach (var ticket in Model.NewTickets)
+            {
+                <partial name="_SlaCard" model="ticket" />
+            }
+        </div>
+    }
+</section>
+
+<section class="card-mh mt-3">
+    <div class="card-head">
+        <h2 class="card-title-mh"><i class="bi bi-wrench-adjustable"></i> Moje aktywne zadania i naprawy w toku</h2>
+        <a class="link-mh" asp-action="History">Historia wszystkich napraw</a>
+    </div>
+    <partial name="_TaskTable" model="Model.MyTasks" />
+</section>

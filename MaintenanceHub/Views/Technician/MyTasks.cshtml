@@ -1,0 +1,12 @@
+@model List<Ticket>
+@{
+    ViewData["Title"] = "Moje zadania";
+    ViewData["Subtitle"] = "Aktywne zlecenia: przyjęte, w diagnozie, w naprawie i wstrzymane do czasu dostawy części";
+    ViewData["ReturnUrl"] = Url.Action("MyTasks");
+}
+
+@section HeaderActions {
+    <a class="btn btn-primary" asp-action="NewTickets"><i class="bi bi-lightning-charge"></i> Nowe zgłoszenia</a>
+}
+
+<partial name="_TaskTable" model="Model" />

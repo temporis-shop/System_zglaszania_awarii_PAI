@@ -1,0 +1,53 @@
+@model SidebarModel
+
+<aside class="sidebar" id="sidebar" aria-label="Menu główne">
+    <div class="sidebar-head">
+        <a class="brand" asp-area="" asp-controller="Home" asp-action="Index">
+            <span class="brand-mark">MH</span>
+            <span class="brand-text">
+                <strong>MAINTENANCE HUB</strong>
+                <small>@Model.Subtitle</small>
+            </span>
+        </a>
+        <button type="button" class="sidebar-close" data-sidebar-close aria-label="Zamknij menu">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    </div>
+
+    <nav>
+        <ul class="nav-list">
+            @foreach (var item in Model.Items)
+            {
+                <li>
+                    <a href="@item.Url" class="nav-link-mh @(item.Active ? "active" : "") @(item.Cta && !item.Active ? "cta" : "")"
+                       aria-current="@(item.Active ? "page" : null)">
+                        <i class="bi @item.Icon"></i>
+                        <span>@item.Label</span>
+                        @if (item.Badge > 0)
+                        {
+                            <span class="nav-badge @(item.BadgeLight || item.Active ? "light" : "")">@item.Badge</span>
+                        }
+                    </a>
+                </li>
+            }
+        </ul>
+    </nav>
+
+    <partial name="_LoginPartial" />
+</aside>
+
+<nav class="bottom-nav" aria-label="Nawigacja mobilna">
+    @foreach (var item in Model.BottomItems)
+    {
+        <a href="@item.Url" class="bottom-nav-item @(item.Active ? "active" : "")">
+            <span class="bottom-nav-icon">
+                <i class="bi @item.Icon"></i>
+                @if (item.Badge > 0)
+                {
+                    <span class="bottom-nav-badge">@item.Badge</span>
+                }
+            </span>
+            <span>@item.Label</span>
+        </a>
+    }
+</nav>

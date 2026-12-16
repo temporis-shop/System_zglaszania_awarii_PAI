@@ -1,0 +1,25 @@
+@model Ticket
+<article class="sla-card @(Model.Priority == TicketPriority.Critical ? "sla-card--critical" : "")">
+    <header class="sla-head">
+        <a class="ticket-id" asp-controller="Tickets" asp-action="Details" asp-route-id="@Model.TicketId">#@Model.Number</a>
+        <span class="cell-sub">• @Ui.TimeAgo(Model.ReportedAt)</span>
+        <span class="badge-mh badge-upper @Ui.PriorityClass(Model.Priority) ms-auto">@Model.Priority.GetDisplayName()</span>
+    </header>
+    <h3 class="sla-title">@(Model.Machine.Description ?? Model.Machine.Name) @Model.Machine.Code</h3>
+    <p class="sla-meta">
+        @Model.Machine.Hall.Plant.Name • @Model.Machine.Hall.Name@(Model.Machine.Line != null ? $" (Linia {Model.Machine.Line})" : "") • Kategoria: @Model.Category.Name.ToUpper()
+    </p>
+    <p class="sla-desc"><span>Opis:</span> @Ui.Truncate(Model.Description, 160)</p>
+    @if (Model.Status == TicketStatus.AwaitingAcceptance)
+    {
+        <p class="sla-assigned"><i class="bi bi-person-check"></i> Przydzielone do Ciebie przez kierownika UR</p>
+    }
+    <footer class="sla-actions">
+        <button type="button" class="btn btn-primary btn-upper" data-bs-toggle="modal" data-bs-target="#acceptModal-@Model.TicketId">
+            Przyjmij zgłoszenie
+        </button>
+        <a class="btn btn-outline-secondary-mh" asp-controller="Tickets" asp-action="Details" asp-route-id="@Model.TicketId">Zobacz szczegóły i zdjęcia</a>
+    </footer>
+</article>
+@* Okno przyjęcia – ViewData (w tym ReturnUrl) przechodzi z widoku nadrzędnego *@
+<partial name="_AcceptModal" model="Model" />

@@ -1,0 +1,28 @@
+@inject SignInManager<AppUser> SignInManager
+@inject UserManager<AppUser> UserManager
+
+@if (SignInManager.IsSignedIn(User))
+{
+    var user = await UserManager.GetUserAsync(User);
+    var avatarCss = User.IsInRole(Roles.Operator) ? "avatar-green" : (User.IsInRole(Roles.Technician) ? "avatar-blue" : "avatar-blue");
+    var job = user?.JobTitle ?? (User.IsInRole(Roles.Admin) ? "Administrator" : "Użytkownik");
+    if (User.IsInRole(Roles.Technician) && user != null)
+    {
+        job = job + (user.IsOnDuty ? " • Dyżur aktywny" : " • Poza dyżurem");
+    }
+
+    <div class="sidebar-user">
+        <a class="sidebar-user-link" asp-area="Identity" asp-page="/Account/Manage/Index" title="Mój profil">
+            <span class="avatar @avatarCss">@(user?.Initials ?? "?")</span>
+            <span class="sidebar-user-text">
+                <strong>@(user?.FullName ?? User.Identity?.Name)</strong>
+                <small>@job</small>
+            </span>
+        </a>
+        <form class="sidebar-logout" asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })" method="post">
+            <button type="submit" class="btn-icon" title="Wyloguj się" aria-label="Wyloguj się">
+                <i class="bi bi-box-arrow-right"></i>
+            </button>
+        </form>
+    </div>
+}

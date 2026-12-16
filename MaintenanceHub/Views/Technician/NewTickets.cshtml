@@ -1,0 +1,37 @@
+@model List<Ticket>
+@{
+    var allPlants = ViewBag.AllPlants as bool? ?? false;
+    var plantName = ViewBag.PlantName as string;
+    ViewData["Title"] = "Nowe zgłoszenia";
+    ViewData["Subtitle"] = allPlants || plantName == null
+        ? "Zgłoszenia oczekujące na przyjęcie we wszystkich zakładach"
+        : $"Zgłoszenia oczekujące na przyjęcie • {plantName}";
+    ViewData["ReturnUrl"] = Url.Action("NewTickets", new { allPlants });
+}
+
+@section HeaderActions {
+    @if (plantName != null)
+    {
+        <a class="btn btn-secondary-mh" asp-action="NewTickets" asp-route-allPlants="@(!allPlants)">
+            <i class="bi bi-buildings"></i> @(allPlants ? $"Tylko {plantName}" : "Pokaż wszystkie zakłady")
+        </a>
+    }
+}
+
+@if (!Model.Any())
+{
+    <div class="card-mh empty-state">
+        <i class="bi bi-check2-circle text-success-mh"></i>
+        <h2>Brak zgłoszeń oczekujących na przyjęcie</h2>
+        <p class="text-muted-mh">Nowe awarie pojawią się tutaj od razu po zgłoszeniu przez operatora.</p>
+    </div>
+}
+else
+{
+    <div class="sla-grid">
+        @foreach (var ticket in Model)
+        {
+            <partial name="_SlaCard" model="ticket" />
+        }
+    </div>
+}

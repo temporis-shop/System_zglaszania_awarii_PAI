@@ -1,0 +1,46 @@
+@model List<Machine>
+@{
+    ViewData["Title"] = "Dokumentacja DTR";
+    ViewData["Subtitle"] = "Dokumentacja techniczno-ruchowa, schematy i instrukcje maszyn";
+    var q = ViewBag.Q as string;
+}
+
+@section HeaderActions {
+    <form class="search-box" asp-action="Documentation" method="get" role="search">
+        <i class="bi bi-search"></i>
+        <input type="search" name="q" value="@q" placeholder="Szukaj maszyny, producenta, modelu..." aria-label="Szukaj maszyny" />
+    </form>
+}
+
+<div class="doc-grid">
+    @foreach (var m in Model)
+    {
+        <article class="card-mh doc-card">
+            <header class="doc-head">
+                <span class="doc-icon"><i class="bi bi-gear-wide-connected"></i></span>
+                <div>
+                    <h2 class="card-title-mh">@m.Label</h2>
+                    <small class="cell-sub">@m.Hall.Plant.Name • @m.Hall.Name@(m.Line != null ? $" • Linia {m.Line}" : "")</small>
+                </div>
+                <span class="badge-mh @Ui.MachineStateClass(m.State) ms-auto">@m.State.GetShortName()</span>
+            </header>
+            <dl class="doc-facts">
+                <div><dt>Producent</dt><dd>@(m.Manufacturer ?? "—")</dd></div>
+                <div><dt>Model</dt><dd>@(m.Model ?? "—")</dd></div>
+                <div><dt>Nr seryjny</dt><dd>@(m.SerialNumber ?? "—")</dd></div>
+            </dl>
+            @if (!string.IsNullOrEmpty(m.DocumentationFile))
+            {
+                <a class="attachment" href="@Url.Content("~/docs/" + m.DocumentationFile)" target="_blank" rel="noopener">
+                    <i class="bi bi-file-earmark-pdf"></i>
+                    <span><strong>@m.DocumentationFile</strong><small>Otwórz dokumentację PDF</small></span>
+                </a>
+            }
+            else
+            {
+                <p class="text-muted-mh mb-0"><i class="bi bi-info-circle"></i> Brak dokumentacji w systemie – poproś administratora o dodanie pliku PDF.</p>
+            }
+            <a class="link-mh mt-2 d-inline-block" asp-controller="Tickets" asp-action="Index" asp-route-q="@m.Code">Historia zgłoszeń maszyny <i class="bi bi-arrow-right"></i></a>
+        </article>
+    }
+</div>

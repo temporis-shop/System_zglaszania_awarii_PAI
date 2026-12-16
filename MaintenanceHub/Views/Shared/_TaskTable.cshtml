@@ -1,0 +1,87 @@
+@model List<Ticket>
+@{
+    var returnUrl = ViewData["ReturnUrl"] as string;
+}
+<div class="table-wrap">
+    <table class="table-mh">
+        <thead>
+            <tr>
+                <th>ID zgłoszenia</th>
+                <th>Maszyna &amp; lokalizacja</th>
+                <th>Kategoria</th>
+                <th>Czas pracy</th>
+                <th>Priorytet</th>
+                <th>Status</th>
+                <th>Akcja</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (!Model.Any())
+            {
+                <tr>
+                    <td colspan="7" class="empty-cell"><i class="bi bi-cup-hot"></i> Brak aktywnych zadań. Sprawdź nowe zgłoszenia.</td>
+                </tr>
+            }
+            @foreach (var t in Model)
+            {
+                string workTime;
+                if (t.Status == TicketStatus.AwaitingParts)
+                {
+                    var paused = t.Events.Where(e => e.Type == TicketEventType.AwaitingParts).OrderByDescending(e => e.CreatedAt).FirstOrDefault();
+                    workTime = "Zatrzymana " + Ui.TimeAgo(paused?.CreatedAt ?? t.ReportedAt);
+                }
+                else if (t.Status == TicketStatus.InRepair)
+                {
+                    workTime = Ui.Duration(DateTime.Now - (t.RepairStartedAt ?? t.AcceptedAt ?? t.ReportedAt)) + " w toku";
+                }
+                else
+                {
+                    workTime = Ui.Duration(DateTime.Now - (t.AcceptedAt ?? t.ReportedAt));
+                }
+                <tr>
+                    <td><a class="ticket-id" asp-controller="Tickets" asp-action="Details" asp-route-id="@t.TicketId">#@t.Number</a></td>
+                    <td>
+                        <span class="cell-strong">@t.Machine.Label</span>
+                        <span class="cell-sub d-block">@t.Machine.Hall.Plant.Name • @t.Machine.Hall.Name</span>
+                    </td>
+                    <td class="cell-cat">@t.Category.Name</td>
+                    <td class="cell-strong"><i class="bi bi-stopwatch"></i> @workTime</td>
+                    <td><span class="badge-mh @Ui.PriorityClass(t.Priority)">@t.Priority.GetShortName()</span></td>
+                    <td><span class="badge-mh @Ui.StatusClass(t.Status)">@t.Status.GetDisplayName()</span></td>
+                    <td>
+                        @switch (t.Status)
+                        {
+                            case TicketStatus.Accepted:
+                                <form asp-controller="Tickets" asp-action="ChangeStatus" method="post">
+                                    <input type="hidden" name="id" value="@t.TicketId" />
+                                    <input type="hidden" name="step" value="diagnosis" />
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button type="submit" class="btn btn-primary btn-sm-mh">Rozpocznij diagnozę <i class="bi bi-arrow-right"></i></button>
+                                </form>
+                                break;
+                            case TicketStatus.Diagnosis:
+                                <form asp-controller="Tickets" asp-action="ChangeStatus" method="post">
+                                    <input type="hidden" name="id" value="@t.TicketId" />
+                                    <input type="hidden" name="step" value="repair" />
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button type="submit" class="btn btn-primary btn-sm-mh">Rozpocznij naprawę <i class="bi bi-arrow-right"></i></button>
+                                </form>
+                                break;
+                            case TicketStatus.AwaitingParts:
+                                <form asp-controller="Tickets" asp-action="ChangeStatus" method="post">
+                                    <input type="hidden" name="id" value="@t.TicketId" />
+                                    <input type="hidden" name="step" value="resume" />
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button type="submit" class="btn btn-primary btn-sm-mh">Wznów po dostawie <i class="bi bi-arrow-right"></i></button>
+                                </form>
+                                break;
+                            default:
+                                <a class="btn btn-primary btn-sm-mh" href="@Url.Action("Details", "Tickets", new { id = t.TicketId })#protocol">Zakończ naprawę <i class="bi bi-arrow-right"></i></a>
+                                break;
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
